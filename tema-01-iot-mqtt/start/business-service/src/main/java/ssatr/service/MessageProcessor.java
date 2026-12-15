@@ -34,5 +34,40 @@ public class MessageProcessor implements Runnable {
         //   - actualizați dashboard-ul, în funcție de kind
         //   - alarmele și confirmările se afișează imediat în consolă
         //   - un mesaj greșit (format invalid) nu trebuie să oprească thread-ul
+
+        while (!Thread.currentThread().isInterrupted()) {
+
+            try {
+                // Asteptarea unui mesaj
+                String message = inbox.take();
+
+                // Salvarea mesajului in fisierul CSV
+                storage.append(kind, message);
+
+                // Afisarea imediata a alarmelor si confirmarilor
+                switch (kind) {
+
+                    case "alarm":
+                        System.out.println("[ALARM] " + message);
+                        break;
+
+                    case "status":
+                        System.out.println("[STATUS] " + message);
+                        break;
+                }
+
+                // Actualizarea dashboard-ului
+                dashboard.update(kind, message);
+
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+
+            } catch (RuntimeException e) {
+                System.err.println(
+                        "Eroare la procesarea mesajului "
+                                + kind + ": " + e.getMessage()
+                );
+            }
+        }
     }
 }

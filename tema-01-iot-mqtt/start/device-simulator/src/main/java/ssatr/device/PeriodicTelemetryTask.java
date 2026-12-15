@@ -1,6 +1,8 @@
 package ssatr.device;
 
 import java.util.concurrent.BlockingQueue;
+import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 
 /**
  * TASK PERIODIC, cu perioada T = periodMs: fiecare job citește senzorul și
@@ -38,6 +40,38 @@ public class PeriodicTelemetryTask implements Runnable {
         //      de ex. String.format(Locale.US, "%.2f", t), ca să poată fi citită
         //      cu Double.parseDouble în business-service)
         //   - dacă temperatura > threshold, puneți valoarea în coada alarmEvents
+
+        long nextRelease = System.nanoTime();
+
+        try {
+            while(!Thread.currentThread().isInterrupted()) {
+                double temperature = sensor.read(); //citirea temperaturii
+                long timestamp = System.currentTimeMillis(); //obtinerea timestampului
+                String message = String.format(
+                        Locale.US,
+                        "%s;%d;%.2f",
+                        deviceId,
+                        timestamp,
+                        temperature
+                ); //mesaj MQTT
+
+                mqtt.publish(Config.telemetryTopic(deviceId), message); // publicare mesaj
+                System.out.println("Telemetry: "+ message);
+
+                if (temperature > threshold) {
+                    alarmEvents.put(temperature);
+                } // Verificarea pragului de alarma
+
+                nextRelease += TimeUnit.MILLISECONDS.toNanos(periodMs);  // Calcularea urmatoarei eliberari
+                long sleepTime = nextRelease - System.nanoTime();  // Calcularea timpului ramas pana la urmatoarea executie
+
+                if (sleepTime > 0) {
+                    TimeUnit.NANOSECONDS.sleep(sleepTime);
+                }
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
         //
         // Folosiți așteptare absolută, nu relativă: Thread.sleep(periodMs) după
         // fiecare job duce la derivă (perioada reală devine T + C + întârzieri).

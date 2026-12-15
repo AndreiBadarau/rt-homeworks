@@ -1,6 +1,8 @@
 package ssatr.device;
 
+import java.util.Locale;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * TASK SPORADIC: tratează alarmele de temperatură.
@@ -18,11 +20,13 @@ public class SporadicAlarmTask implements Runnable {
     private final String deviceId;
     private final MqttConnection mqtt;
     private final BlockingQueue<Double> alarmEvents;
+    private final PeriodicTelemetryTask periodic;
 
-    public SporadicAlarmTask(String deviceId, MqttConnection mqtt, BlockingQueue<Double> alarmEvents) {
+    public SporadicAlarmTask(String deviceId, MqttConnection mqtt, BlockingQueue<Double> alarmEvents, PeriodicTelemetryTask periodic) {
         this.deviceId = deviceId;
         this.mqtt = mqtt;
         this.alarmEvents = alarmEvents;
+        this.periodic = periodic;
     }
 
     @Override
@@ -37,5 +41,59 @@ public class SporadicAlarmTask implements Runnable {
         //      citit din PeriodicTelemetryTask; alegeți și justificați în raport)
         //
         // Vezi exemplul exemple/01-taskuri/.../SporadicTaskExample.java
+
+        long lastRelease = 0;
+        boolean firstAlarm = true;
+
+        long minInterval =
+                TimeUnit.MILLISECONDS.toNanos(MIN_INTERARRIVAL_MS);
+
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+
+                // Asteptarea unui eveniment de alarma
+                double temperature = alarmEvents.take();
+
+                long currentTime = System.nanoTime();
+
+                // Verificarea intervalului minim intre eliberari
+                if (!firstAlarm &&
+                        currentTime - lastRelease < minInterval) {
+
+                    System.out.printf(
+                            Locale.US,
+                            "Alarma RESPINSA: %.2f C - interval prea scurt%n",
+                            temperature
+                    );
+
+                    continue;
+                }
+
+                // Acceptarea alarmei
+                lastRelease = currentTime;
+                firstAlarm = false;
+
+                // Citirea pragului curent
+                double threshold = periodic.getThreshold();
+
+                // Construirea mesajului MQTT
+                String message = String.format(
+                        Locale.US,
+                        "%s;%d;%.2f;%.2f",
+                        deviceId,
+                        System.currentTimeMillis(),
+                        temperature,
+                        threshold
+                );
+
+                // Publicarea alarmei
+                mqtt.publish(Config.alarmTopic(deviceId), message);
+
+                System.out.println("Alarma ACCEPTATA: " + message);
+            }
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
