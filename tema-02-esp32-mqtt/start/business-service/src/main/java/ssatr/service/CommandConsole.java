@@ -23,36 +23,107 @@ public class CommandConsole implements Runnable {
 
     @Override
     public void run() {
+
         Scanner scanner = new Scanner(System.in);
+
         printHelp();
 
         while (scanner.hasNextLine()) {
+
             String line = scanner.nextLine().trim();
 
             if (line.isEmpty()) {
                 continue;
-            } else if (line.equals("exit")) {
-                break;
-            } else if (line.equals("help")) {
-                printHelp();
-            } else if (line.equals("show")) {
-                dashboard.print();
-            } else {
-                sendCommand(line);
+            }
+
+            switch (line.toLowerCase(java.util.Locale.ROOT)) {
+
+                case "show":
+                    dashboard.print();
+                    break;
+
+                case "help":
+                    printHelp();
+                    break;
+
+                case "quit":
+                case "exit":
+                    System.out.println("Stopping Business Service...");
+                    return;
+
+                default:
+                    sendCommand(line);
+                    break;
             }
         }
     }
 
     private void sendCommand(String line) {
-        // TODO 6: separați deviceId de restul liniei
-        //   ("device-1 SET_INTERVAL 1000" -> "device-1" și "SET_INTERVAL 1000")
-        //   și publicați comanda pe Config.commandTopic(deviceId).
-        //   Afișați un mesaj de eroare dacă linia nu are formatul corect.
-        System.out.println("(trimiterea comenzilor neimplementată): " + line);
+
+        // Separarea identificatorului de comanda
+        String[] parts = line.split("\\s+", 2);
+
+        // Verificarea formatului
+        if (parts.length != 2) {
+            System.out.println(
+                    "ERROR: Expected <deviceId> <command>"
+            );
+            return;
+        }
+
+        String deviceId = parts[0];
+        String command = parts[1].trim();
+
+        // Validarea identificatorului
+        if (!deviceId.matches("[a-zA-Z0-9._-]+")) {
+            System.out.println("ERROR: Invalid device ID");
+            return;
+        }
+
+        // Construirea topicului MQTT
+        String topic = Config.commandTopic(deviceId);
+
+        // Publicarea comenzii
+        mqtt.publish(topic, command);
+
+        System.out.println(
+                "[COMMAND] " + deviceId + " -> " + command
+        );
     }
 
     private void printHelp() {
-        System.out.println("Comenzi: show | <deviceId> SET_INTERVAL <ms> | <deviceId> SET_THRESHOLD <valoare>");
-        System.out.println("         <deviceId> RESET | <deviceId> STATUS | help | exit");
+
+        System.out.println();
+        System.out.println("=".repeat(60));
+        System.out.println("                  BUSINESS SERVICE");
+        System.out.println("=".repeat(60));
+
+        System.out.println("Available commands:");
+        System.out.println();
+
+        System.out.println("show");
+        System.out.println("help");
+        System.out.println("quit");
+
+        System.out.println();
+        System.out.println("Device commands:");
+        System.out.println();
+
+        System.out.println("<deviceId> SET_INTERVAL <ms>");
+        System.out.println("<deviceId> SET_THRESHOLD <value>");
+        System.out.println("<deviceId> RESET");
+        System.out.println("<deviceId> STATUS");
+
+        System.out.println();
+        System.out.println("Examples:");
+        System.out.println();
+
+        System.out.println("device-1 SET_INTERVAL 1000");
+        System.out.println("device-1 SET_THRESHOLD 25");
+        System.out.println("device-1 RESET");
+        System.out.println("device-1 STATUS");
+
+        System.out.println("=".repeat(60));
+        System.out.println();
     }
 }
